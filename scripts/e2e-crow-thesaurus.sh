@@ -48,12 +48,12 @@ COUNT=$(curl -sf "$ES_URL/$INDEX/_count" | python3 -c 'import sys,json;print(jso
 echo "indexed count: $COUNT"
 [ "$COUNT" = "$DOCS" ] || { echo "expected $DOCS docs, got $COUNT" >&2; exit 1; }
 
-query() { # query <label> <json> -> echoes the response JSON
-  local label="$1" body="$2"
+query() { # query <label> <json> <outfile> -> writes raw response JSON to outfile, logs hit count
+  local label="$1" body="$2" outfile="$3"
   local resp
   resp=$(curl -sf -H 'Content-Type: application/json' "$ES_URL/$INDEX/_search" -d "$body")
+  echo "$resp" > "$outfile"
   echo "$label -> $(echo "$resp" | python3 -c 'import sys,json;print(json.load(sys.stdin)["hits"]["total"]["value"])') hits"
-  echo "$resp"
 }
 
 check_hits() { # check_hits <expected-count> < response-json-on-stdin
@@ -68,23 +68,23 @@ assert hits == expected, f"expected {expected} hits, got {hits}"
 
 ORDER_FIELD='http://www w3 org/ns/shacl#order'
 echo "== range query on former fall-through numeric field ($ORDER_FIELD) =="
-query "range gte=20" "{\"query\":{\"range\":{\"$ORDER_FIELD\":{\"gte\":20}}}}" > "$WORK/range.json"
+query "range gte=20" "{\"query\":{\"range\":{\"$ORDER_FIELD\":{\"gte\":20}}}}" "$WORK/range.json"
 check_hits 1 < "$WORK/range.json"
 
 echo "== match_all =="
-query "match_all" '{"query":{"match_all":{}}}' > "$WORK/all.json"
+query "match_all" '{"query":{"match_all":{}}}' "$WORK/all.json"
 check_hits "$DOCS" < "$WORK/all.json"
 
 echo "== copy_to catch-all search (full_text) =="
-query "full_text=betonstaal" '{"query":{"match":{"full_text":"betonstaal"}}}' > "$WORK/full.json"
+query "full_text=betonstaal" '{"query":{"match":{"full_text":"betonstaal"}}}' "$WORK/full.json"
 check_hits 1 < "$WORK/full.json"
 
 echo "== date range query on xsd:date field =="
-query "date range" '{"query":{"range":{"http://purl org/dc/terms/created":{"gte":"2023-01-01","lte":"2023-12-31"}}}}' > "$WORK/date.json"
+query "date range" '{"query":{"range":{"http://purl org/dc/terms/created":{"gte":"2023-01-01","lte":"2023-12-31"}}}}' "$WORK/date.json"
 check_hits 1 < "$WORK/date.json"
 
 echo "== boolean term query on xsd:boolean field =="
-query "deprecated=true" '{"query":{"term":{"http://www w3 org/2002/07/owl#deprecated":true}}}' > "$WORK/bool.json"
+query "deprecated=true" '{"query":{"term":{"http://www w3 org/2002/07/owl#deprecated":true}}}' "$WORK/bool.json"
 check_hits 1 < "$WORK/bool.json"
 
 echo "E2E OK"
