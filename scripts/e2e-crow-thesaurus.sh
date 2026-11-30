@@ -48,52 +48,43 @@ COUNT=$(curl -sf "$ES_URL/$INDEX/_count" | python3 -c 'import sys,json;print(jso
 echo "indexed count: $COUNT"
 [ "$COUNT" = "$DOCS" ] || { echo "expected $DOCS docs, got $COUNT" >&2; exit 1; }
 
-query() { # query <label> <json>
+query() { # query <label> <json> -> echoes the response JSON
   local label="$1" body="$2"
   local resp
   resp=$(curl -sf -H 'Content-Type: application/json' "$ES_URL/$INDEX/_search" -d "$body")
-  echo "$label -> $(echo "$resp" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["hits"]["total"]["value"])') hits"
+  echo "$label -> $(echo "$resp" | python3 -c 'import sys,json;print(json.load(sys.stdin)["hits"]["total"]["value"])') hits"
   echo "$resp"
+}
+
+check_hits() { # check_hits <expected-count> < response-json-on-stdin
+  python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+hits = d["hits"]["total"]["value"]
+expected = int(sys.argv[1])
+assert hits == expected, f"expected {expected} hits, got {hits}"
+' "$1"
 }
 
 ORDER_FIELD='http://www w3 org/ns/shacl#order'
 echo "== range query on former fall-through numeric field ($ORDER_FIELD) =="
-RANGE_RESP=$(query "range gte=20" "{\"query\":{\"range\":{\"$ORDER_FIELD\":{\"gte\":20}}}}")
-echo "$RANGE_RESP" | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-hits = d["hits"]["total"]["value"]
-assert hits == 1, f"expected 1 hit for order>=20, got {hits}"
-'
+query "range gte=20" "{\"query\":{\"range\":{\"$ORDER_FIELD\":{\"gte\":20}}}}" > "$WORK/range.json"
+check_hits 1 < "$WORK/range.json"
 
 echo "== match_all =="
-query "match_all" '{"query":{"match_all":{}}}' | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-assert d["hits"]["total"]["value"] >= 1
-'
+query "match_all" '{"query":{"match_all":{}}}' > "$WORK/all.json"
+check_hits "$DOCS" < "$WORK/all.json"
 
 echo "== copy_to catch-all search (full_text) =="
-FULL_RESP=$(query "full_text=betonstaal" '{"query":{"match":{"full_text":"betonstaal"}}}')
-echo "$FULL_RESP" | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-hits = d["hits"]["total"]["value"]
-assert hits >= 1, f"expected full_text to match betonstaal, got {hits} hits"
-'
+query "full_text=betonstaal" '{"query":{"match":{"full_text":"betonstaal"}}}' > "$WORK/full.json"
+check_hits 1 < "$WORK/full.json"
 
 echo "== date range query on xsd:date field =="
-query "date range" '{"query":{"range":{"http://purl org/dc/terms/created":{"gte":"2023-01-01","lte":"2023-12-31"}}}}' | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-assert d["hits"]["total"]["value"] == 1
-'
+query "date range" '{"query":{"range":{"http://purl org/dc/terms/created":{"gte":"2023-01-01","lte":"2023-12-31"}}}}' > "$WORK/date.json"
+check_hits 1 < "$WORK/date.json"
 
 echo "== boolean term query on xsd:boolean field =="
-query "deprecated=true" '{"query":{"term":{"http://www w3 org/2002/07/owl#deprecated":true}}}' | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-assert d["hits"]["total"]["value"] == 1
-'
+query "deprecated=true" '{"query":{"term":{"http://www w3 org/2002/07/owl#deprecated":true}}}' > "$WORK/bool.json"
+check_hits 1 < "$WORK/bool.json"
 
 echo "E2E OK"
