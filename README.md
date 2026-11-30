@@ -149,3 +149,15 @@ It is certainly a lossy mapping, but probably useful for full text search, filte
 go test ./...
 go build .
 ```
+
+### End-to-end validation
+
+The [E2E Elasticsearch validation](.github/workflows/e2e-elasticsearch.yml) workflow runs the pipeline over a CROW-thesaurus-shaped sample ([testdata/crow-thesaurus-sample.nq](testdata/crow-thesaurus-sample.nq)), bulk-loads the JSONL into an Elasticsearch sidecar with `esbulk`, and runs range/copy_to/date/boolean queries.
+
+To run the same steps locally against a local Elasticsearch:
+
+```sh
+go build -o rdf-nquads-to-jsonl .
+go install github.com/miku/esbulk@latest
+scripts/e2e-crow-thesaurus.sh ./rdf-nquads-to-jsonl http://localhost:9200
+```

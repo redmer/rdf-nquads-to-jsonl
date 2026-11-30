@@ -1,0 +1,56 @@
+name: E2E Elasticsearch validation (CROW thesaurus)
+
+# End-to-end test per issue #24: run the pipeline over a CROW-thesaurus-shaped
+# N-Quads sample, bulk-load it into a real Elasticsearch sidecar with esbulk,
+# and run range / copy_to / date / boolean queries.
+
+"on":
+    pull_request:
+        branches:
+            - main
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    e2e:
+        runs-on: ubuntu-latest
+
+        services:
+            elasticsearch:
+                image: docker.io/elasticsearch:8.15.4
+                env:
+                    discovery.type: single-node
+                    xpack.security.enabled: "false"
+                    ES_JAVA_OPTS: -Xms512m -Xmx512m
+                ports:
+                    - 9200:9200
+                options: >-
+                    --health-cmd "curl -sf http://localhost:9200/_cluster/health"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 12
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+
+            - name: Build binary
+              run: go build -o rdf-nquads-to-jsonl .
+
+            - name: Install esbulk
+              run: go install github.com/miku/esbulk@latest
+
+            - name: Run end-to-end validation against Elasticsearch sidecar
+              env:
+                  ESBULK: ${{ runner.os == 'Linux' && format('{0}/go/bin/esbulk', runner.workspace) || 'esbulk' }}
+              run: scripts/e2e-crow-thesaurus.sh ./rdf-nquads-to-jsonl http://localhost:9200
