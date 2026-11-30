@@ -48,9 +48,9 @@ jobs:
               run: go build -o rdf-nquads-to-jsonl .
 
             - name: Install esbulk
-              run: go install github.com/miku/esbulk@latest
+              run: go install github.com/miku/esbulk/cmd/esbulk@latest
 
             - name: Run end-to-end validation against Elasticsearch sidecar
               env:
-                  ESBULK: ${{ runner.os == 'Linux' && format('{0}/go/bin/esbulk', runner.workspace) || 'esbulk' }}
+                  PATH: ${{ github.workspace }}/go/bin:${{ env.PATH }}
               run: scripts/e2e-crow-thesaurus.sh ./rdf-nquads-to-jsonl http://localhost:9200
